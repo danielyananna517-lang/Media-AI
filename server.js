@@ -1,4 +1,5 @@
 import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
 
 const app = express();
 app.use(express.json({ limit: '15mb' }));
@@ -1022,7 +1023,9 @@ app.post('/api/ai', async (req, res) => {
       error: 'Իրական AI ծառայությունը կարգավորված չէ։ Ավելացրեք GEMINI_API_KEY-ը Render-ի գաղտնի կարգավորումներում։'
     });
   }
-  const model = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+  const requestedModel = String(process.env.GEMINI_MODEL || '').trim();
+  const retiredModels = new Set(['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']);
+  const model = !requestedModel || retiredModels.has(requestedModel) ? 'gemini-3.8-flash' : requestedModel;
   if (!/^[A-Za-z0-9._-]+$/.test(model)) {
     return res.status(500).json({ success: false, error: 'GEMINI_MODEL կարգավորումն անվավեր է։' });
   }
@@ -1057,6 +1060,50 @@ app.post('/api/ai', async (req, res) => {
     });
   } finally {
     clearTimeout(timer);
+  }
+});
+
+
+function secureTokenMatch(actual, expected) {
+  const a = Buffer.from(String(actual || ''));
+  const b = Buffer.from(String(expected || ''));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// BotConsole Telegram -> Novessa AI bridge.
+// Keep BOTCONSOL_API_SECRET only in the server's secret environment settings.
+app.post('/api/botconsol/ai', async (req, res) => {
+  const secret = String(process.env.BOTCONSOL_API_SECRET || '');
+  if (!secret) {
+    return res.status(503).json({ success: false, error: 'BotConsol API-ն դեռ կարգավորված չէ սերվերում։' });
+  }
+  if (!secureTokenMatch(req.get('authorization'), 'Bearer ' + secret)) {
+    return res.status(401).json({ success: false, error: 'Unauthorized.' });
+  }
+
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() :
+    (typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '');
+  if (!message) return res.status(400).json({ success: false, error: 'Հաղորդագրությունը բացակայում է։' });
+  if (message.length > 12000) return res.status(413).json({ success: false, error: 'Հաղորդագրությունը չափազանց երկար է։' });
+
+  try {
+    const response = await fetch('http://127.0.0.1:' + PORT + '/api/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: message })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success || typeof data.reply !== 'string' || !data.reply.trim()) {
+      return res.status(502).json({
+        success: false,
+        error: data.error || 'NOVESSA AI-ը այս պահին պատասխան չի վերադարձրել։'
+      });
+    }
+    const reply = data.reply.trim();
+    return res.json({ success: true, reply, text: reply });
+  } catch (error) {
+    console.error('[NOVESSA BotConsole]', error.message);
+    return res.status(502).json({ success: false, error: 'NOVESSA AI-ի հետ կապը չհաջողվեց։' });
   }
 });
 
