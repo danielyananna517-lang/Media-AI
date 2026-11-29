@@ -44,12 +44,15 @@ app.post('/api/ai', async (req, res) => {
             });
         }
 
-        // Օգտագործում ենք ճշգրիտ աշխատող Gemini մոդելը
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${activeApiKey}`;
+        // Use a currently supported Gemini model; ignore retired model IDs left in old Render env settings.
+        const configuredModel = String(process.env.GEMINI_MODEL || '').trim();
+        const retiredModels = new Set(['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']);
+        const model = !configuredModel || retiredModels.has(configuredModel) ? 'gemini-3.8-flash' : configuredModel;
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
         
         const response = await fetch(geminiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': activeApiKey },
             body: JSON.stringify({
                 contents: [{ parts: [{ text: `Դուք Novessa Pro Max Enterprise E-commerce խորհրդատուն եք։ Պատասխանեք պրոֆեսիոնալ և հստակ․ ${prompt}` }] }]
             })
