@@ -2,10 +2,10 @@
   "name": "media-ai",
   "version": "1.0.0",
   "description": "Novessa Pro Max Backend",
-  "main": "novessaProduction.mjs",
+  "main": "server.js",
   "type": "module",
   "scripts": {
-    "start": "node novessaProduction.mjs",
+    "start": "node server.js",
     "test": "node --test test/novessa-render.test.mjs"
   },
   "dependencies": {
